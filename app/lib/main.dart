@@ -190,7 +190,7 @@ void main(List<String> args) async {
   MediaKit.ensureInitialized();
   final dataDir = await appDataDir();
   final defaultRoot = (await defaultLibraryRoots()).first;
-  final rawConfig = _loadConfig(dataDir);
+  final rawConfig = await reanchorIosRoots(_loadConfig(dataDir));
   final appConfig = migrateConfig(rawConfig, defaultRoot: defaultRoot);
   // `config` (appConfig.raw) is the single mutable map every writer below
   // reads from and persists via _writeConfig -- it already carries the

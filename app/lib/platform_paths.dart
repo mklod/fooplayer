@@ -53,3 +53,26 @@ Future<List<String>> defaultLibraryRoots() async {
   }
   return [dir.path];
 }
+
+/// iOS only: re-anchors saved library roots to the CURRENT app container.
+///
+/// iOS can move an app's data container (the UUID in
+/// `/var/mobile/Containers/Data/Application/<UUID>/`) when the app is
+/// updated, so an absolute root saved by an earlier build would point at a
+/// container that no longer exists -- an empty library with no error. Any
+/// root under a `/Documents/` directory is rewritten onto today's Documents
+/// path; everything else (and every non-iOS platform) passes through as-is.
+Future<Map<String, dynamic>> reanchorIosRoots(Map<String, dynamic> config) async {
+  if (!Platform.isIOS) return config;
+  final roots = config['libraryRoots'];
+  if (roots is! List) return config;
+  final docs = (await getApplicationDocumentsDirectory()).path;
+  config['libraryRoots'] = [
+    for (final r in roots)
+      if (r is String && r.contains('/Documents/'))
+        docs + r.substring(r.indexOf('/Documents/') + '/Documents'.length)
+      else
+        r,
+  ];
+  return config;
+}
