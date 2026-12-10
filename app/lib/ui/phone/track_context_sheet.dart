@@ -5,6 +5,8 @@
 // actions -- Add to playlist / View details. Deliberately has NO
 // "View in folder"/explorer entry -- that is a desktop-only affordance
 // (there is no File Explorer on Android; the plan pins this).
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -13,6 +15,7 @@ import '../../artwork/picker_seams.dart';
 import '../../model/library_model.dart';
 import '../../model/playlist_store.dart';
 import '../../model/track.dart';
+import '../../platform/system_files.dart';
 import '../../player/player_service.dart';
 import '../app_theme.dart';
 import '../playlist_dialogs.dart';
@@ -184,6 +187,14 @@ Future<void> showTrackContextSheet(
             ),
             onTap: () => Navigator.of(ctx).pop('view-in-folder'),
           ),
+          if (Platform.isIOS)
+            ListTile(
+              key: const Key('sheet-open-in'),
+              leading: const Icon(Icons.ios_share),
+              title: const Text('Open in…'),
+              subtitle: const Text('VLC or another app'),
+              onTap: () => Navigator.of(ctx).pop('open-in'),
+            ),
           ListTile(
             key: const Key('sheet-view-details'),
             leading: const Icon(Icons.info_outline),
@@ -222,6 +233,15 @@ Future<void> showTrackContextSheet(
     return;
   }
   if (!context.mounted) return;
+  if (action == 'open-in') {
+    await openInOtherApp(trackFilePath(track));
+    return;
+  }
+  if (action == 'view-in-folder' && Platform.isIOS) {
+    // On iOS this means the real folder, in the Files app.
+    final ok = await showInFilesApp(trackFilePath(track));
+    if (ok || !context.mounted) return;
+  }
   if (action == 'view-in-folder') {
     library.revealTrackFolder(track);
     // Back to the shell (the sheet may have come from Now Playing or a

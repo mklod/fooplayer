@@ -14,6 +14,53 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "FooFiles") {
+      FilesChannel.register(messenger: reg.messenger())
+    }
+  }
+}
+
+/// `fooplayer/files`: hand a track to the system: show its folder in the
+/// Files app, or offer it to other apps (VLC etc.) via the Open In menu.
+enum FilesChannel {
+  static var docController: UIDocumentInteractionController?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: "fooplayer/files", binaryMessenger: messenger)
+    ch.setMethodCallHandler { call, result in
+      guard let path = (call.arguments as? [String: Any])?["path"] as? String else {
+        result(false); return
+      }
+      switch call.method {
+      case "showInFiles": showInFiles(path, result)
+      case "openIn": openIn(path, result)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  static func showInFiles(_ filePath: String, _ result: @escaping FlutterResult) {
+    let folder = (filePath as NSString).deletingLastPathComponent
+    guard let enc = folder.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+          let url = URL(string: "shareddocuments://" + enc) else { result(false); return }
+    UIApplication.shared.open(url) { ok in result(ok) }
+  }
+
+  static func openIn(_ filePath: String, _ result: @escaping FlutterResult) {
+    guard let vc = topViewController() else { result(false); return }
+    let dc = UIDocumentInteractionController(url: URL(fileURLWithPath: filePath))
+    docController = dc
+    let v = vc.view!
+    let rect = CGRect(x: v.bounds.midX, y: v.bounds.maxY - 1, width: 1, height: 1)
+    result(dc.presentOptionsMenu(from: rect, in: v, animated: true))
+  }
+
+  static func topViewController() -> UIViewController? {
+    let windows = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    var vc = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+    while let p = vc?.presentedViewController { vc = p }
+    return vc
   }
 }
 
