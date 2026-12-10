@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--1319
+// Last modified: 2026-12-10--1345
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -828,15 +828,28 @@ void main(List<String> args) async {
   );
 
   // Debug-only test hook (simulator background-playback check, where the
-  // UI can't be tapped): `--autoplay` (or env FOOPLAYER_AUTOPLAY=1 -- iOS
-  // launch args don't reach Dart) plays the library once it has loaded.
+  // UI can't be tapped): `--autoplay` (iOS: a `Documents/autoplay` file)
+  // plays the library once it has loaded.
+  // iOS: neither launch args nor env reach Dart, so the trigger is a file
+  // `Documents/autoplay` dropped into the sim's container.
+  final autoplayFile = Platform.isIOS
+      ? File(p.join(
+          (await getApplicationDocumentsDirectory()).path, 'autoplay'))
+      : null;
   if (kDebugMode &&
       (args.contains('--autoplay') ||
-          Platform.environment['FOOPLAYER_AUTOPLAY'] == '1')) {
+          (autoplayFile?.existsSync() ?? false))) {
+    PlaybackLog.add('autoplay armed');
     Timer.periodic(const Duration(seconds: 1), (t) {
+      if (t.tick % 5 == 1) {
+        PlaybackLog.add('autoplay wait busy=${library.busy} n=${library.allTracks.length}');
+      }
       if (library.busy || library.allTracks.isEmpty) return;
       t.cancel();
-      unawaited(player.playFrom(library.allTracks, 0));
+      final onDisk = library.allTracks
+          .where((t) => File(trackFilePath(t)).existsSync())
+          .toList();
+      if (onDisk.isNotEmpty) unawaited(player.playFrom(onDisk, 0));
     });
   }
 
