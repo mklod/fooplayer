@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0745
+// Last modified: 2026-12-10--0735
 // The Duo unfolded in landscape: Now Playing must fit the screen -- art
 // shrinks to the room the controls leave -- rather than becoming a scroll view
 // with the transport cut off below the fold.
