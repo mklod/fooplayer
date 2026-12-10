@@ -1,4 +1,5 @@
-// Last modified: 2026-09-10--1729
+// Last modified: 2026-12-10--0042
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -578,6 +579,8 @@ class _PhoneShellState extends State<PhoneShell> {
           color: AppColors.panelBg,
           child: SafeArea(
             top: false,
+            // iOS: no home-bar strip under the footer (owner request).
+            bottom: !Platform.isIOS,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

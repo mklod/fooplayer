@@ -1,4 +1,4 @@
-// Last modified: 2026-08-05--0220
+// Last modified: 2026-12-10--0042
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -247,6 +247,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             child: SafeArea(
+              // iOS: no bottom inset -- the owner wants the controls down
+              // to the edge, not lifted clear of the home-bar strip.
+              bottom: !Platform.isIOS,
               // Swipe DOWN anywhere = dismiss, same as the top-left chevron.
               // The content scroll view rejects vertical drags whenever the
               // content fits the screen (ClampingScrollPhysics'
