@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0844
+// Last modified: 2026-12-10--0853
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -234,6 +234,17 @@ void main(List<String> args) async {
 
   final library = LibraryModel();
   final player = PlayerService();
+  if (Platform.isIOS) {
+    // Heartbeat: shows in the log exactly when the app stops running (iOS
+    // suspension vs a kill vs audio dying while the app lives).
+    Timer.periodic(const Duration(seconds: 10), (_) {
+      if (player.playing) {
+        PlaybackLog.add(
+          'tick ${player.position.inSeconds}s ${_LifecycleLogger._mem()}',
+        );
+      }
+    });
+  }
   // On-play duration backfill: when the engine reports a real duration for
   // a track whose library metadata has none (its cache entry was persisted
   // with durationMs: null because the tag parser couldn't derive one --
@@ -809,6 +820,9 @@ void main(List<String> args) async {
     maybeStartAudioService(
       player: player,
       artUriFor: (track) => _lockScreenArt(track, artworkResolver, dataDir),
+    ).then(
+      (h) => PlaybackLog.add('media session started: ${h != null}'),
+      onError: (Object e) => PlaybackLog.add('media session FAILED: $e'),
     ),
   );
 

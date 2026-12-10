@@ -1,7 +1,8 @@
-// Last modified: 2026-12-10--0844
+// Last modified: 2026-12-10--0853
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
@@ -197,6 +198,22 @@ class PlayerService extends ChangeNotifier {
     }
     final path = p.join(t.rootPath, t.relPath);
     PlaybackLog.add('open ${t.relPath}');
+    if (Platform.isIOS) {
+      // iOS keeps a backgrounded app running only while its audio session
+      // is ACTIVE in the playback category; nothing activated it before.
+      // Set the category HERE, right before playing, rather than trusting
+      // the media-session setup to have done it: if that setup failed,
+      // the session stays in iOS's default (SoloAmbient) and the app is
+      // suspended -- music stopping -- shortly after going to background.
+      try {
+        final session = await AudioSession.instance;
+        await session.configure(const AudioSessionConfiguration.music());
+        final ok = await session.setActive(true);
+        PlaybackLog.add('audio session music/playback active=$ok');
+      } catch (e) {
+        PlaybackLog.add('audio session setup FAILED $e');
+      }
+    }
     await _ensurePlayer().open(Media(path), play: true);
     // Only now -- once the engine has actually finished switching to this
     // track -- does it become the one a duration event can be attributed
