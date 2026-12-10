@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0704
+// Last modified: 2026-12-10--0731
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -260,6 +260,10 @@ void main(List<String> args) async {
   final artwork = ArtworkWiring.production(
     appDataDir: dataDir,
     albumMates: trackArtIndex.matesFor,
+    // iOS: no automatic online artwork pass. The library arrives with its
+    // sidecars from the NAS already; a launch-time search+download+decode
+    // over every art-less album kept the phone hot. The picker still works.
+    backfillEnabled: !Platform.isIOS,
   );
   final artworkResolver = artwork.resolver;
   final artworkBackfill = artwork.backfill;

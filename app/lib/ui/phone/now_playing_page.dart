@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0042
+// Last modified: 2026-12-10--0731
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -45,6 +45,10 @@ String _fmt(Duration d) {
 /// slate -- the same family the extracted tint lands in -- so a track with
 /// no cover doesn't look like a broken/different screen.
 const Color _kFallbackTint = Color(0xFF2A3134);
+/// Height everything except the art needs: top chevron room, padding, the
+/// title block, seek bar, times and transport row. Measured in
+/// test/now_playing_landscape_test.dart.
+const double _kControlsReserve = 360;
 
 /// Gradient bottom color: constant regardless of artwork, so the bottom of
 /// the screen (seek bar, transport row) always sits on the same dark base.
@@ -281,10 +285,29 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             children: [
                               LayoutBuilder(
                                 builder: (context, constraints) {
-                                  // Per spec: large art is min(width - 56, 400).
+                                  // Per spec: large art is min(width - 56, 400) --
+                                  // and never taller than the room the control
+                                  // block leaves, so a short landscape screen
+                                  // (the Duo unfolded) fits without scrolling.
                                   final artSize = math
-                                      .min(constraints.maxWidth - 56, 400.0)
+                                      .max(
+                                        120.0,
+                                        math.min(
+                                          math.min(
+                                            constraints.maxWidth - 56,
+                                            400.0,
+                                          ),
+                                          constraints.maxHeight -
+                                              _kControlsReserve,
+                                        ),
+                                      )
                                       .toDouble();
+                                  // Wide screens: keep the controls a sensible
+                                  // width instead of a slider spanning the screen.
+                                  final hPad = math.max(
+                                    24.0,
+                                    (constraints.maxWidth - 560) / 2,
+                                  );
                                   // Scroll fallback: centered when everything fits (the
                                   // normal portrait-phone case), scrollable instead of
                                   // RenderFlex-overflowing when it doesn't (landscape /
@@ -300,8 +323,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                       // collapse to zero and it scrolls.
                                       child: IntrinsicHeight(
                                         child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 24,
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: hPad,
                                             vertical: 16,
                                           ),
                                           child: Column(
