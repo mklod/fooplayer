@@ -58,9 +58,9 @@ import 'ui/sync_view.dart';
 /// On ANDROID it stays at five minutes and remains the primary trigger:
 /// the library there is a small app-private mirror (cheap to walk), and
 /// the same tick drives the playlist sync scheduler.
-// iOS is NOT in the five-minute group: its library is the whole collection
-// (thousands of files), filled by hand over USB, so a crawl every five minutes
-// only heated the phone and found nothing new.
+// iOS has NO periodic rescan: its library only changes when files are copied
+// in by hand, and it is already scanned at launch. Crawling thousands of
+// files on a timer just heated the phone.
 Duration get _rescanInterval => Platform.isAndroid
     ? const Duration(minutes: 5) : const Duration(hours: 1);
 
@@ -683,12 +683,14 @@ void main(List<String> args) async {
   // albums this tick discovers get an automatic artwork pass too -- without
   // it, only the very first load() ever queued a backfill and everything
   // found afterward sat un-arted until the app restarted.
-  final rescanTimer = Timer.periodic(_rescanInterval, (_) {
-    unawaited(periodicRescanTick(library, artworkBackfill));
-    // The same tick doubles as the sync scheduler's periodic trigger
-    // (a no-op while [syncScheduler] is null).
-    syncScheduler?.onPeriodicTick();
-  });
+  final rescanTimer = Platform.isIOS
+      ? null
+      : Timer.periodic(_rescanInterval, (_) {
+          unawaited(periodicRescanTick(library, artworkBackfill));
+          // The same tick doubles as the sync scheduler's periodic trigger
+          // (a no-op while [syncScheduler] is null).
+          syncScheduler?.onPeriodicTick();
+        });
 
   // ---- desktop: stay resident and index on change ------------------------
   //
@@ -719,7 +721,7 @@ void main(List<String> args) async {
       onScanNow: scanNow,
       onQuit: () async {
         layoutPrefs.flush();
-        rescanTimer.cancel();
+        rescanTimer?.cancel();
         artworkBackfill.cancel();
         await watcher?.dispose();
       },
