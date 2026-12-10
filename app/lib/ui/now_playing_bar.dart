@@ -1,4 +1,4 @@
-// Last modified: 2026-09-10--0156
+// Last modified: 2026-12-10--0844
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -219,6 +219,13 @@ class _AlbumArtState extends State<AlbumArt> {
                 bytes,
                 width: widget.size,
                 height: widget.size,
+                // Decode at the size it is drawn, not the file's own (covers
+                // run to 3000px = 36 MB each decoded). Full-size decodes of
+                // every visible row got the iOS app killed for memory as
+                // soon as it went to the background.
+                cacheWidth: (widget.size *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
                 // Adversarial review finding 6: bytes that made it this far

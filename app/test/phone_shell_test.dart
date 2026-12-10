@@ -143,8 +143,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sheet-add-to-playlist')), findsOneWidget);
     expect(find.byKey(const Key('sheet-view-details')), findsOneWidget);
-    // No desktop explorer entry on phone.
-    expect(find.text('View in folder'), findsNothing);
+    // Phone 'View in folder' opens the app's own Folders view (owner,
+    // 2026-12-10), not a desktop file explorer.
+    expect(find.byKey(const Key('sheet-view-in-folder')), findsOneWidget);
   });
 
   testWidgets('drawer lists all entries and navigation switches the body', (

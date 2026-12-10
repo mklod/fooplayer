@@ -1,5 +1,6 @@
-// Last modified: 2026-12-10--0748
+// Last modified: 2026-12-10--0844
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
@@ -67,7 +68,13 @@ class PlayerService extends ChangeNotifier {
   Player _ensurePlayer() {
     if (_player != null) return _player!;
     final player = Player(
-      configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn),
+      configuration: PlayerConfiguration(
+        logLevel: MPVLogLevel.warn,
+        // mpv's demuxer cache: default 32 MB ahead + 32 MB behind, held in
+        // RAM on iOS (its on-disk cache can't be created there). Local files
+        // need almost none, and the iOS app was being killed for memory.
+        bufferSize: Platform.isIOS ? 4 * 1024 * 1024 : 32 * 1024 * 1024,
+      ),
     );
     player.stream.position.listen(handlePositionChange);
     player.stream.duration.listen(handleDurationChange);

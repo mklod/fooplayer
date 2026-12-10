@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0748
+// Last modified: 2026-12-10--0844
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -201,6 +201,9 @@ void main(List<String> args) async {
     final docs = await getApplicationDocumentsDirectory();
     PlaybackLog.init(p.join(docs.path, 'playback-log.txt'));
     WidgetsBinding.instance.addObserver(_LifecycleLogger());
+    // Decoded covers are the app's biggest memory user; iOS kills a
+    // backgrounded app that holds too much (see _LifecycleLogger).
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
   }
   final appConfig = migrateConfig(rawConfig, defaultRoot: defaultRoot);
   // `config` (appConfig.raw) is the single mutable map every writer below
@@ -1105,10 +1108,27 @@ class FooPlayerApp extends StatelessWidget {
 /// Writes app lifecycle changes and memory warnings to [PlaybackLog], so a
 /// stop can be lined up against "went to background" or "memory pressure".
 class _LifecycleLogger with WidgetsBindingObserver {
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      PlaybackLog.add('lifecycle $state');
+  static String _mem() {
+    final c = PaintingBinding.instance.imageCache;
+    return 'rss=${ProcessInfo.currentRss >> 20}MB '
+        'images=${c.currentSizeBytes >> 20}MB/${c.liveImageCount} live';
+  }
 
   @override
-  void didHaveMemoryPressure() => PlaybackLog.add('MEMORY PRESSURE');
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    PlaybackLog.add('lifecycle $state ${_mem()}');
+    // Going to the background: drop every decoded cover. Nothing is drawn
+    // until we come back, and a backgrounded app over its memory limit is
+    // killed -- which is what was stopping playback ~40 s after locking.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      final c = PaintingBinding.instance.imageCache;
+      c.clear();
+      c.clearLiveImages();
+      PlaybackLog.add('  images cleared ${_mem()}');
+    }
+  }
+
+  @override
+  void didHaveMemoryPressure() => PlaybackLog.add('MEMORY PRESSURE ${_mem()}');
 }

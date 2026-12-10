@@ -1,4 +1,4 @@
-// Last modified: 2026-08-04--0340
+// Last modified: 2026-12-10--0844
 //
 // Phone track long-press context sheet (Plan 2b, task P3): the phone
 // counterpart of the desktop row's right-click menu, with the plan's two
@@ -16,6 +16,7 @@ import '../../model/track.dart';
 import '../../player/player_service.dart';
 import '../app_theme.dart';
 import '../playlist_dialogs.dart';
+import 'phone_shell.dart' show PhoneView, phoneShellNavRequest;
 import 'track_list_page.dart' show formatTrackDuration, trackSubtitle;
 
 /// Sentinel the playlist-picker sheet pops with when "New playlist…" is
@@ -54,6 +55,16 @@ Widget _detailRow(String label, String value) {
   );
 }
 
+/// "monthly / 2014-07" for a track at <root>/monthly/2014-07/x.mp3 when the
+/// root is ".../monthly" -- the root folder's name, then the folders inside.
+String trackFolderLabel(Track track) {
+  final rootName = track.rootPath.isEmpty
+      ? ''
+      : p.basename(track.rootPath.replaceAll(RegExp(r'[\\/]+$'), ''));
+  final dirs = track.relPath.split('/')..removeLast();
+  return [rootName, ...dirs].where((s) => s.isNotEmpty).join(' / ');
+}
+
 /// The context sheet's "View details" dialog: [track]'s metadata --
 /// title / artist / album / duration / on-disk path -- read-only. The path
 /// is the app-wide resolution rule `p.join(rootPath, relPath)` (see
@@ -63,9 +74,10 @@ Future<void> showTrackDetailsDialog(
   BuildContext context, {
   required Track track,
 }) {
-  final path = track.rootPath.isEmpty
-      ? track.relPath
-      : p.join(track.rootPath, track.relPath);
+  // Friendly location: the library folder's own name and the folders
+  // inside it -- not the phone's long sandbox path.
+  final folder = trackFolderLabel(track);
+  final file = p.posix.basename(track.relPath);
   final duration = formatTrackDuration(track.durationMs);
   return showDialog<void>(
     context: context,
@@ -79,7 +91,8 @@ Future<void> showTrackDetailsDialog(
           if (track.artist.isNotEmpty) _detailRow('Artist', track.artist),
           if (track.album.isNotEmpty) _detailRow('Album', track.album),
           if (duration.isNotEmpty) _detailRow('Duration', duration),
-          _detailRow('Path', path),
+          _detailRow('Folder', folder),
+          _detailRow('File', file),
         ],
       ),
       actions: [
@@ -161,6 +174,17 @@ Future<void> showTrackContextSheet(
             onTap: () => Navigator.of(ctx).pop('add-to-playlist'),
           ),
           ListTile(
+            key: const Key('sheet-view-in-folder'),
+            leading: const Icon(Icons.folder_open_outlined),
+            title: const Text('View in folder'),
+            subtitle: Text(
+              trackFolderLabel(track),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => Navigator.of(ctx).pop('view-in-folder'),
+          ),
+          ListTile(
             key: const Key('sheet-view-details'),
             leading: const Icon(Icons.info_outline),
             title: const Text('View details'),
@@ -198,6 +222,14 @@ Future<void> showTrackContextSheet(
     return;
   }
   if (!context.mounted) return;
+  if (action == 'view-in-folder') {
+    library.revealTrackFolder(track);
+    // Back to the shell (the sheet may have come from Now Playing or a
+    // pushed track list), then switch it to Folders.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    phoneShellNavRequest.value = PhoneView.folders;
+    return;
+  }
   if (action == 'view-details') {
     await showTrackDetailsDialog(context, track: track);
     return;

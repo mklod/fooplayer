@@ -368,8 +368,9 @@ void main() {
       await tester.longPress(find.text('First Song'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('sheet-add-to-playlist')), findsOneWidget);
-      // Phone sheet must NOT offer the desktop explorer entry.
-      expect(find.text('View in folder'), findsNothing);
+      // Phone 'View in folder' opens the app's own Folders view (owner,
+      // 2026-12-10), not a desktop file explorer.
+      expect(find.byKey(const Key('sheet-view-in-folder')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('sheet-add-to-playlist')));
       await tester.pumpAndSettle();

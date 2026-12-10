@@ -1,4 +1,4 @@
-// Last modified: 2026-09-10--1739
+// Last modified: 2026-12-10--0844
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -1244,6 +1244,21 @@ class LibraryModel extends ChangeNotifier {
   /// path that does not exist.
   void showFolderRoot(String rootPath) {
     folderPath = [rootPath];
+    folderSiblings = {};
+    _onFolderSelectionChanged();
+  }
+
+  /// "View in folder": opens the Folder pane at the folder [track] lives in,
+  /// from wherever it sits now -- the root, then each directory of
+  /// [Track.relPath] (always forward slashes).
+  void revealTrackFolder(Track track) {
+    final dir = track.relPath.contains('/')
+        ? track.relPath.substring(0, track.relPath.lastIndexOf('/'))
+        : '';
+    folderPath = [
+      track.rootPath,
+      ...dir.split('/').where((s) => s.isNotEmpty),
+    ];
     folderSiblings = {};
     _onFolderSelectionChanged();
   }

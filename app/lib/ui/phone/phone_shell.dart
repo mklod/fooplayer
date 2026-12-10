@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0046
+// Last modified: 2026-12-10--0844
 import 'dart:io';
 import 'dart:async';
 
@@ -538,12 +538,15 @@ class _PhoneShellState extends State<PhoneShell> {
             appBar: AppBar(
               title: Text(_view.label),
               actions: [
-                IconButton(
-                  key: const Key('phone-search'),
-                  icon: const Icon(Icons.search),
-                  tooltip: 'Search',
-                  onPressed: () => _openSearch(context),
-                ),
+                // The side rail's pill carries search on the Duo; a second
+                // one up here is just clutter (owner, 2026-12-10).
+                if (sideRailWidth(context) == null)
+                  IconButton(
+                    key: const Key('phone-search'),
+                    icon: const Icon(Icons.search),
+                    tooltip: 'Search',
+                    onPressed: () => _openSearch(context),
+                  ),
               ],
             ),
             drawer: Drawer(
