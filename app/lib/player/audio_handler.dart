@@ -19,7 +19,7 @@
 // implementation and the desktop already has a window to control playback
 // from.
 //
-// Last modified: 2026-08-04--2358
+// Last modified: 2026-12-10--0704
 
 import 'dart:async';
 import 'dart:io';
@@ -63,7 +63,37 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
     MediaControl.skipToNext,
   ];
 
+  // What was last handed to the OS, so a position tick that changes nothing
+  // the lock screen can't extrapolate on its own is not re-sent. media_kit
+  // reports position many times a second; republishing state AND a fresh
+  // MediaItem on every one of those made iOS rebuild its Now Playing info
+  // (artwork included) continuously -- the phone ran hot during playback.
+  String? _sentKey;
+  Duration _sentPosition = Duration.zero;
+  DateTime _sentAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Max gap between where the OS's own clock says we are and where the
+  /// engine says we are before a fresh position is pushed (a seek, a stall).
+  static const _driftTolerance = Duration(milliseconds: 1500);
+
+  bool _positionDrifted(bool playing) {
+    var expected = _sentPosition;
+    if (playing) expected += DateTime.now().difference(_sentAt);
+    return (player.position - expected).abs() > _driftTolerance;
+  }
+
   void _publish() {
+    final track = player.current;
+    final key = [
+      player.playing,
+      track?.contentId,
+      player.duration?.inMilliseconds,
+    ].join('|');
+    if (key == _sentKey && !_positionDrifted(player.playing)) return;
+    _sentKey = key;
+    _sentPosition = player.position;
+    _sentAt = DateTime.now();
+
     playbackState.add(
       playbackState.value.copyWith(
         controls: _controls(),
@@ -85,7 +115,6 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
       ),
     );
 
-    final track = player.current;
     if (track == null) {
       mediaItem.add(null);
       return;
@@ -101,7 +130,14 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
       // dropping to a placeholder on every position tick.
       artUri: previous?.id == track.contentId ? previous?.artUri : null,
     );
-    mediaItem.add(item);
+    // A seek or play/pause changes nothing about the item itself; resending
+    // it makes iOS reload the artwork for no reason.
+    if (previous == null ||
+        previous.id != item.id ||
+        previous.duration != item.duration ||
+        previous.title != item.title) {
+      mediaItem.add(item);
+    }
 
     if (previous?.id != track.contentId) unawaited(_resolveArt(track));
   }

@@ -130,6 +130,30 @@ void main() {
       expect(handler.playbackState.value.speed, 1.0);
     });
 
+    test('position ticks alone are not re-sent to the OS', () async {
+      player.stage(_track('a'));
+      await player.play();
+      var states = 0, items = 0;
+      final s1 = handler.playbackState.skip(1).listen((_) => states++);
+      final s2 = handler.mediaItem.skip(1).listen((_) => items++);
+      for (var ms = 0; ms < 1000; ms += 50) {
+        player.handlePositionChange(Duration(milliseconds: ms));
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(states, 0);
+      expect(items, 0);
+      await s1.cancel();
+      await s2.cancel();
+    });
+
+    test('a jump in position (a seek) is re-sent', () async {
+      player.stage(_track('a'));
+      await player.play();
+      player.handlePositionChange(const Duration(minutes: 30));
+      expect(handler.playbackState.value.updatePosition,
+          const Duration(minutes: 30));
+    });
+
     test('nothing playing means no media item at all', () {
       expect(handler.mediaItem.value, isNull);
     });

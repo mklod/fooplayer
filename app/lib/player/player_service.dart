@@ -1,4 +1,4 @@
-// Last modified: 2026-08-04--2358
+// Last modified: 2026-12-10--0704
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -62,10 +62,7 @@ class PlayerService extends ChangeNotifier {
   Player _ensurePlayer() {
     if (_player != null) return _player!;
     final player = Player();
-    player.stream.position.listen((d) {
-      position = d;
-      notifyListeners();
-    });
+    player.stream.position.listen(handlePositionChange);
     player.stream.duration.listen(handleDurationChange);
     player.stream.playing.listen(handlePlayingChange);
     player.stream.completed.listen((done) {
@@ -74,6 +71,23 @@ class PlayerService extends ChangeNotifier {
     _player = player;
     return player;
   }
+
+  /// The engine's `position` stream. mpv reports it many times a second;
+  /// every listener (now-playing UI, the OS media session) rebuilding at that
+  /// rate kept the phone's CPU busy for nothing -- a progress bar needs a few
+  /// updates a second. Jumps (a seek, a new track) always go through.
+  @visibleForTesting
+  void handlePositionChange(Duration d) {
+    final moved = d - _notifiedPosition;
+    position = d;
+    if (moved.isNegative || moved >= positionNotifyStep) {
+      _notifiedPosition = d;
+      notifyListeners();
+    }
+  }
+
+  static const positionNotifyStep = Duration(milliseconds: 250);
+  Duration _notifiedPosition = Duration.zero;
 
   /// The engine's `playing` stream, with one deliberate asymmetry: `true`
   /// applies immediately, `false` is debounced by [_pauseDebounce].

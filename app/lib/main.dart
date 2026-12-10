@@ -1,4 +1,4 @@
-// Last modified: 2026-09-10--0410
+// Last modified: 2026-12-10--0704
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -58,7 +58,10 @@ import 'ui/sync_view.dart';
 /// On ANDROID it stays at five minutes and remains the primary trigger:
 /// the library there is a small app-private mirror (cheap to walk), and
 /// the same tick drives the playlist sync scheduler.
-Duration get _rescanInterval => (Platform.isAndroid || Platform.isIOS)
+// iOS is NOT in the five-minute group: its library is the whole collection
+// (thousands of files), filled by hand over USB, so a crawl every five minutes
+// only heated the phone and found nothing new.
+Duration get _rescanInterval => Platform.isAndroid
     ? const Duration(minutes: 5) : const Duration(hours: 1);
 
 /// How long a watched root must go quiet before it is scanned -- long
