@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0731
+// Last modified: 2026-12-10--0748
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -27,6 +27,8 @@ import 'platform_paths.dart';
 import 'model/track.dart';
 import 'player/audio_handler.dart';
 import 'player/player_service.dart';
+import 'package:path_provider/path_provider.dart';
+import 'player/playback_log.dart';
 import 'sync/playlist_reconciler.dart';
 import 'sync/smb_transport.dart';
 import 'sync/sync_engine.dart';
@@ -194,6 +196,12 @@ void main(List<String> args) async {
   final dataDir = await appDataDir();
   final defaultRoot = (await defaultLibraryRoots()).first;
   final rawConfig = await reanchorIosRoots(_loadConfig(dataDir));
+  if (Platform.isIOS) {
+    // Readable on the phone: Files -> fooplayer -> playback-log.txt.
+    final docs = await getApplicationDocumentsDirectory();
+    PlaybackLog.init(p.join(docs.path, 'playback-log.txt'));
+    WidgetsBinding.instance.addObserver(_LifecycleLogger());
+  }
   final appConfig = migrateConfig(rawConfig, defaultRoot: defaultRoot);
   // `config` (appConfig.raw) is the single mutable map every writer below
   // reads from and persists via _writeConfig -- it already carries the
@@ -1092,4 +1100,15 @@ class FooPlayerApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Writes app lifecycle changes and memory warnings to [PlaybackLog], so a
+/// stop can be lined up against "went to background" or "memory pressure".
+class _LifecycleLogger with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      PlaybackLog.add('lifecycle $state');
+
+  @override
+  void didHaveMemoryPressure() => PlaybackLog.add('MEMORY PRESSURE');
 }

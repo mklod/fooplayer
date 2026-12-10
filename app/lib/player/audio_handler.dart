@@ -19,7 +19,7 @@
 // implementation and the desktop already has a window to control playback
 // from.
 //
-// Last modified: 2026-12-10--0704
+// Last modified: 2026-12-10--0748
 
 import 'dart:async';
 import 'dart:io';
@@ -29,6 +29,7 @@ import 'package:audio_session/audio_session.dart';
 
 import '../model/track.dart';
 import 'audio_focus.dart';
+import 'playback_log.dart';
 import 'player_service.dart';
 
 /// Bridges [PlayerService] to Android's media session.
@@ -159,18 +160,21 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() {
+    PlaybackLog.add('media session: play');
     focus.onUserTransport();
     return player.play();
   }
 
   @override
   Future<void> pause() {
+    PlaybackLog.add('media session: pause');
     focus.onUserTransport();
     return player.pause();
   }
 
   /// Applies whatever [AudioFocusPolicy] decided.
   Future<void> applyFocus(FocusAction action) async {
+    if (action != FocusAction.none) PlaybackLog.add('focus -> $action');
     switch (action) {
       case FocusAction.none:
         return;
@@ -195,6 +199,9 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     session.interruptionEventStream.listen((event) {
+      PlaybackLog.add(
+        'interruption begin=${event.begin} type=${event.type} playing=${player.playing}',
+      );
       final action = event.begin
           ? focus.onInterruptionBegin(
               playing: player.playing,
@@ -207,7 +214,11 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
           : focus.onInterruptionEnd();
       unawaited(applyFocus(action));
     });
+    session.devicesChangedEventStream.listen((e) => PlaybackLog.add(
+          'audio devices +${e.devicesAdded.map((d) => d.name)} -${e.devicesRemoved.map((d) => d.name)}',
+        ));
     session.becomingNoisyEventStream.listen((_) {
+      PlaybackLog.add('becoming noisy (headphones gone) playing=${player.playing}');
       unawaited(applyFocus(focus.onBecomingNoisy(playing: player.playing)));
     });
   }
@@ -223,6 +234,7 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    PlaybackLog.add('media session: stop');
     await player.pause();
     playbackState.add(
       playbackState.value.copyWith(
@@ -235,6 +247,7 @@ class FooplayerAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> onTaskRemoved() async {
+    PlaybackLog.add('task removed');
     // Swiping the app away should stop the music, not leave a headless
     // service playing with no way back to it.
     await stop();

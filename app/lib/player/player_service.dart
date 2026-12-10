@@ -1,10 +1,11 @@
-// Last modified: 2026-12-10--0704
+// Last modified: 2026-12-10--0748
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
 import '../model/track.dart';
+import 'playback_log.dart';
 import 'queue_controller.dart';
 
 class PlayerService extends ChangeNotifier {
@@ -59,15 +60,34 @@ class PlayerService extends ChangeNotifier {
   Track? get current => queueController.current;
   bool get shuffle => queueController.shuffle;
 
+  String _fmtPos() =>
+      '${position.inMinutes}:${(position.inSeconds % 60).toString().padLeft(2, '0')}'
+      ' / ${duration?.inMinutes ?? '?'}m (${current?.title ?? '-'})';
+
   Player _ensurePlayer() {
     if (_player != null) return _player!;
-    final player = Player();
+    final player = Player(
+      configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn),
+    );
     player.stream.position.listen(handlePositionChange);
     player.stream.duration.listen(handleDurationChange);
-    player.stream.playing.listen(handlePlayingChange);
-    player.stream.completed.listen((done) {
-      if (done) next();
+    player.stream.playing.listen((v) {
+      PlaybackLog.add('engine playing=$v at ${_fmtPos()}');
+      handlePlayingChange(v);
     });
+    player.stream.completed.listen((done) {
+      if (done) {
+        PlaybackLog.add('engine completed at ${_fmtPos()}');
+        next();
+      }
+    });
+    player.stream.error.listen((e) => PlaybackLog.add('engine ERROR $e'));
+    player.stream.buffering.listen((b) {
+      if (b) PlaybackLog.add('engine buffering at ${_fmtPos()}');
+    });
+    player.stream.log.listen(
+      (l) => PlaybackLog.add('mpv [${l.level}] ${l.prefix}: ${l.text.trim()}'),
+    );
     _player = player;
     return player;
   }
@@ -169,6 +189,7 @@ class PlayerService extends ChangeNotifier {
       return;
     }
     final path = p.join(t.rootPath, t.relPath);
+    PlaybackLog.add('open ${t.relPath}');
     await _ensurePlayer().open(Media(path), play: true);
     // Only now -- once the engine has actually finished switching to this
     // track -- does it become the one a duration event can be attributed
@@ -204,12 +225,14 @@ class PlayerService extends ChangeNotifier {
   /// pause debounce. The engine's stream then merely re-states the value.
   Future<void> play() async {
     if (_player == null) return;
+    PlaybackLog.add('play() at ${_fmtPos()}');
     _setPlaying(true);
     await _player!.play();
   }
 
   Future<void> pause() async {
     if (_player == null) return;
+    PlaybackLog.add('pause() at ${_fmtPos()}\n    ${StackTrace.current.toString().split('\n').skip(1).take(4).join('\n    ')}');
     _setPlaying(false);
     await _player!.pause();
   }
@@ -218,6 +241,7 @@ class PlayerService extends ChangeNotifier {
     if (queueController.advance() != null) {
       await _openCurrent();
     } else {
+      PlaybackLog.add('queue ended -> stop');
       await _player?.stop();
       playing = false;
       notifyListeners();
