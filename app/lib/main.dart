@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0907
+// Last modified: 2026-12-10--1319
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
@@ -828,8 +828,11 @@ void main(List<String> args) async {
   );
 
   // Debug-only test hook (simulator background-playback check, where the
-  // UI can't be tapped): `--autoplay` plays the library once it has loaded.
-  if (kDebugMode && args.contains('--autoplay')) {
+  // UI can't be tapped): `--autoplay` (or env FOOPLAYER_AUTOPLAY=1 -- iOS
+  // launch args don't reach Dart) plays the library once it has loaded.
+  if (kDebugMode &&
+      (args.contains('--autoplay') ||
+          Platform.environment['FOOPLAYER_AUTOPLAY'] == '1')) {
     Timer.periodic(const Duration(seconds: 1), (t) {
       if (library.busy || library.allTracks.isEmpty) return;
       t.cancel();

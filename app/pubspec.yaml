@@ -53,6 +53,7 @@ dependencies:
   package_info_plus: ^10.2.1
   tray_manager: ^0.5.3
   window_manager: ^0.5.2
+  just_audio: ^0.10.6
 
 dev_dependencies:
   flutter_test:

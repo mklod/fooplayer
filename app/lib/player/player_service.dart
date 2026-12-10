@@ -1,12 +1,12 @@
-// Last modified: 2026-12-10--0853
+// Last modified: 2026-12-10--1319
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
-import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
 import '../model/track.dart';
+import 'audio_engine.dart';
 import 'playback_log.dart';
 import 'queue_controller.dart';
 
@@ -14,7 +14,7 @@ class PlayerService extends ChangeNotifier {
   final QueueController queueController = QueueController();
   final _rng = Random();
 
-  Player? _player; // lazy: never constructed in widget tests
+  AudioEngine? _player; // lazy: never constructed in widget tests
   bool playing = false;
   Duration position = Duration.zero;
   Duration? duration;
@@ -66,37 +66,19 @@ class PlayerService extends ChangeNotifier {
       '${position.inMinutes}:${(position.inSeconds % 60).toString().padLeft(2, '0')}'
       ' / ${duration?.inMinutes ?? '?'}m (${current?.title ?? '-'})';
 
-  Player _ensurePlayer() {
+  AudioEngine _ensurePlayer() {
     if (_player != null) return _player!;
-    final player = Player(
-      configuration: PlayerConfiguration(
-        logLevel: MPVLogLevel.warn,
-        // mpv's demuxer cache, held in RAM on iOS (its on-disk cache can't be
-        // created there). Large on iOS so a whole track is read ahead: if the
-        // file becomes unreadable while the phone is locked (Data Protection),
-        // playback still runs from the buffer.
-        bufferSize: Platform.isIOS ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
-      ),
-    );
-    player.stream.position.listen(handlePositionChange);
-    player.stream.duration.listen(handleDurationChange);
-    player.stream.playing.listen((v) {
+    final player = AudioEngine.forPlatform(log: PlaybackLog.add);
+    player.position.listen(handlePositionChange);
+    player.duration.listen(handleDurationChange);
+    player.playing.listen((v) {
       PlaybackLog.add('engine playing=$v at ${_fmtPos()}');
       handlePlayingChange(v);
     });
-    player.stream.completed.listen((done) {
-      if (done) {
-        PlaybackLog.add('engine completed at ${_fmtPos()}');
-        next();
-      }
+    player.completed.listen((_) {
+      PlaybackLog.add('engine completed at ${_fmtPos()}');
+      next();
     });
-    player.stream.error.listen((e) => PlaybackLog.add('engine ERROR $e'));
-    player.stream.buffering.listen((b) {
-      if (b) PlaybackLog.add('engine buffering at ${_fmtPos()}');
-    });
-    player.stream.log.listen(
-      (l) => PlaybackLog.add('mpv [${l.level}] ${l.prefix}: ${l.text.trim()}'),
-    );
     _player = player;
     return player;
   }
@@ -215,7 +197,7 @@ class PlayerService extends ChangeNotifier {
         PlaybackLog.add('audio session setup FAILED $e');
       }
     }
-    await _ensurePlayer().open(Media(path), play: true);
+    await _ensurePlayer().open(path);
     // Only now -- once the engine has actually finished switching to this
     // track -- does it become the one a duration event can be attributed
     // to. See [_openedContentId]'s doc for why the timing matters.
@@ -282,7 +264,7 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> setVolume(double v01) async {
     volume = v01.clamp(0.0, 1.0);
-    await _player?.setVolume(volume * 100);
+    await _player?.setVolume(volume);
     notifyListeners();
   }
 
