@@ -37,6 +37,16 @@ Future<List<String>> defaultLibraryRoots() async {
   if (Platform.isWindows) {
     return [_windowsDefaultLibraryRoot];
   }
+  // iOS: `Documents/music`, because Documents is the folder the app exposes
+  // through USB file sharing (UIFileSharingEnabled) and the Files app -- the
+  // music is pushed in over USB (Finder's Files tab, or afcclient), there is
+  // no NAS sync on iOS yet.
+  if (Platform.isIOS) {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'music'));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return [dir.path];
+  }
   final dir = Directory(p.join((await appDataDir()).path, 'music'));
   if (!dir.existsSync()) {
     dir.createSync(recursive: true);

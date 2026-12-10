@@ -58,8 +58,8 @@ import 'ui/sync_view.dart';
 /// On ANDROID it stays at five minutes and remains the primary trigger:
 /// the library there is a small app-private mirror (cheap to walk), and
 /// the same tick drives the playlist sync scheduler.
-Duration get _rescanInterval =>
-    Platform.isAndroid ? const Duration(minutes: 5) : const Duration(hours: 1);
+Duration get _rescanInterval => (Platform.isAndroid || Platform.isIOS)
+    ? const Duration(minutes: 5) : const Duration(hours: 1);
 
 /// How long a watched root must go quiet before it is scanned -- long
 /// enough that a download finishes writing first. See [LibraryWatcher].
