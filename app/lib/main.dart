@@ -856,7 +856,8 @@ class _BrightnessRootState extends State<BrightnessRoot>
     final dark = resolveDarkPreference(
       themePreference.value,
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      isAndroid: isAndroidPlatform(),
+      // iOS follows the system theme too (the Duo), not only Android.
+      isAndroid: isAndroidPlatform() || Platform.isIOS,
     );
     setAppBrightness(dark ? Brightness.dark : Brightness.light);
   }
