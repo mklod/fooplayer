@@ -1,7 +1,8 @@
-// Last modified: 2026-12-10--0853
+// Last modified: 2026-12-10--0907
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:fooplayer_core/fooplayer_core.dart' as core;
@@ -825,6 +826,16 @@ void main(List<String> args) async {
       onError: (Object e) => PlaybackLog.add('media session FAILED: $e'),
     ),
   );
+
+  // Debug-only test hook (simulator background-playback check, where the
+  // UI can't be tapped): `--autoplay` plays the library once it has loaded.
+  if (kDebugMode && args.contains('--autoplay')) {
+    Timer.periodic(const Duration(seconds: 1), (t) {
+      if (library.busy || library.allTracks.isEmpty) return;
+      t.cancel();
+      unawaited(player.playFrom(library.allTracks, 0));
+    });
+  }
 
   runApp(
     BrightnessRoot(
