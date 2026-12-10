@@ -40,10 +40,7 @@ Widget _detailRow(String label, String value) {
           width: 72,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.inkSecondary,
-            ),
+            style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
           ),
         ),
         Expanded(

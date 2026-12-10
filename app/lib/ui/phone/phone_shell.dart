@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0042
+// Last modified: 2026-12-10--0046
 import 'dart:io';
 import 'dart:async';
 
@@ -14,6 +14,7 @@ import '../../player/player_service.dart';
 import '../app_theme.dart';
 import 'app_background.dart';
 import '../queue_view.dart';
+import 'side_nav_rail.dart';
 import 'now_playing_page.dart';
 import 'phone_activity_strip.dart';
 import 'phone_feed.dart';
@@ -37,6 +38,16 @@ enum PhoneView { library, queue, folders, artists, albums, playlists, settings }
 /// the same view can be requested again later.
 final ValueNotifier<PhoneView?> phoneShellNavRequest =
     ValueNotifier<PhoneView?>(null);
+
+/// The view the shell is showing, mirrored for pages pushed over it (the
+/// now-playing page's side rail highlights it).
+final ValueNotifier<PhoneView> phoneShellCurrentView = ValueNotifier<PhoneView>(
+  PhoneView.library,
+);
+
+/// Bumped by a page pushed over the shell (the now-playing side rail) to ask
+/// the shell to open search after that page pops.
+final ValueNotifier<int> phoneShellSearchRequest = ValueNotifier<int>(0);
 
 extension PhoneViewInfo on PhoneView {
   /// Drawer entry text AND the AppBar title while the view is active.
@@ -181,12 +192,18 @@ class _PhoneShellState extends State<PhoneShell> {
   void initState() {
     super.initState();
     phoneShellNavRequest.addListener(_onNavRequest);
+    phoneShellSearchRequest.addListener(_onSearchRequest);
   }
 
   @override
   void dispose() {
     phoneShellNavRequest.removeListener(_onNavRequest);
+    phoneShellSearchRequest.removeListener(_onSearchRequest);
     super.dispose();
+  }
+
+  void _onSearchRequest() {
+    if (mounted) _openSearch(context);
   }
 
   void _onNavRequest() {
@@ -230,6 +247,7 @@ class _PhoneShellState extends State<PhoneShell> {
       _viewHistory.add(_view);
       _view = view;
     });
+    phoneShellCurrentView.value = view;
   }
 
   /// Back: exactly one level, and never out of the app.
@@ -241,6 +259,7 @@ class _PhoneShellState extends State<PhoneShell> {
     }
     if (_viewHistory.isNotEmpty) {
       setState(() => _view = _viewHistory.removeLast());
+      phoneShellCurrentView.value = _view;
       return;
     }
     // At the root. Step aside rather than tearing the app down -- see
@@ -512,87 +531,97 @@ class _PhoneShellState extends State<PhoneShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_handleBack());
       },
-      child: Scaffold(
-        key: _scaffoldKey,
-        appBar: AppBar(
-          title: Text(_view.label),
-          actions: [
-            IconButton(
-              key: const Key('phone-search'),
-              icon: const Icon(Icons.search),
-              tooltip: 'Search',
-              onPressed: () => _openSearch(context),
-            ),
-          ],
-        ),
-        drawer: Drawer(
-          // Wider than Material's 304 default -- reported live as "too
-          // small" together with the rest of the phone chrome; the wider
-          // panel also keeps the (now larger, see buildAppTheme's phone
-          // ramp) entry text from feeling cramped against the edge.
-          width: 340,
-          child: SafeArea(
-            child: ListView(
-              children: [
-                // Same shape as the desktop sidebar: Library, then the
-                // two folding sections, then the browse views that only
-                // the phone has.
-                _drawerTile(context, PhoneView.library),
-                _drawerTile(context, PhoneView.queue),
-                _drawerSection(
-                  key: const Key('phone-section-playlists'),
-                  label: 'Playlists',
-                  open: _playlistsOpen,
-                  onToggle: () =>
-                      setState(() => _playlistsOpen = !_playlistsOpen),
+      child: Stack(
+        children: [
+          Scaffold(
+            key: _scaffoldKey,
+            appBar: AppBar(
+              title: Text(_view.label),
+              actions: [
+                IconButton(
+                  key: const Key('phone-search'),
+                  icon: const Icon(Icons.search),
+                  tooltip: 'Search',
+                  onPressed: () => _openSearch(context),
                 ),
-                if (_playlistsOpen) ..._playlistRows(context),
-                _drawerSection(
-                  key: const Key('phone-section-folders'),
-                  label: 'Folders',
-                  open: _foldersOpen,
-                  onToggle: () => setState(() => _foldersOpen = !_foldersOpen),
-                ),
-                if (_foldersOpen) ..._folderRows(context),
-                _drawerTile(context, PhoneView.artists),
-                _drawerTile(context, PhoneView.albums),
-                const Divider(height: 1),
-                _drawerTile(context, PhoneView.settings),
-                if (widget.syncUi != null) _syncNowTile(context),
               ],
             ),
-          ),
-        ),
-        body: _body(context),
-        // SafeArea(top: false): on a gesture-navigation phone the system
-        // draws its home pill over the bottom of the window, which sat
-        // right on top of the activity strip and the mini-player's progress
-        // line (reported live -- the status panel looked clipped). Padding
-        // by the bottom inset lifts the panel clear of it; `top: false`
-        // leaves the AppBar's own inset handling alone.
-        // The colour goes OUTSIDE the SafeArea so it also paints the
-        // gesture-bar inset underneath. With it inside, the footer sat
-        // on panelBg and the strip below it showed the scaffold's own
-        // background -- two tones across the bottom of the phone, with
-        // the seam landing in the middle of what reads as one bar.
-        bottomNavigationBar: ColoredBox(
-          color: AppColors.panelBg,
-          child: SafeArea(
-            top: false,
-            // iOS: no home-bar strip under the footer (owner request).
-            bottom: !Platform.isIOS,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.activity != null)
-                  PhoneActivityStrip(activity: widget.activity!),
-                widget.miniPlayerBuilder?.call(context) ??
-                    const SizedBox.shrink(),
-                _footer(context),
-              ],
+            drawer: Drawer(
+              // Wider than Material's 304 default -- reported live as "too
+              // small" together with the rest of the phone chrome; the wider
+              // panel also keeps the (now larger, see buildAppTheme's phone
+              // ramp) entry text from feeling cramped against the edge.
+              width: 340,
+              child: SafeArea(
+                child: ListView(
+                  children: [
+                    // Same shape as the desktop sidebar: Library, then the
+                    // two folding sections, then the browse views that only
+                    // the phone has.
+                    _drawerTile(context, PhoneView.library),
+                    _drawerTile(context, PhoneView.queue),
+                    _drawerSection(
+                      key: const Key('phone-section-playlists'),
+                      label: 'Playlists',
+                      open: _playlistsOpen,
+                      onToggle: () =>
+                          setState(() => _playlistsOpen = !_playlistsOpen),
+                    ),
+                    if (_playlistsOpen) ..._playlistRows(context),
+                    _drawerSection(
+                      key: const Key('phone-section-folders'),
+                      label: 'Folders',
+                      open: _foldersOpen,
+                      onToggle: () =>
+                          setState(() => _foldersOpen = !_foldersOpen),
+                    ),
+                    if (_foldersOpen) ..._folderRows(context),
+                    _drawerTile(context, PhoneView.artists),
+                    _drawerTile(context, PhoneView.albums),
+                    const Divider(height: 1),
+                    _drawerTile(context, PhoneView.settings),
+                    if (widget.syncUi != null) _syncNowTile(context),
+                  ],
+                ),
+              ),
+            ),
+            body: _body(context),
+            // SafeArea(top: false): on a gesture-navigation phone the system
+            // draws its home pill over the bottom of the window, which sat
+            // right on top of the activity strip and the mini-player's progress
+            // line (reported live -- the status panel looked clipped). Padding
+            // by the bottom inset lifts the panel clear of it; `top: false`
+            // leaves the AppBar's own inset handling alone.
+            // The colour goes OUTSIDE the SafeArea so it also paints the
+            // gesture-bar inset underneath. With it inside, the footer sat
+            // on panelBg and the strip below it showed the scaffold's own
+            // background -- two tones across the bottom of the phone, with
+            // the seam landing in the middle of what reads as one bar.
+            bottomNavigationBar: ColoredBox(
+              color: AppColors.panelBg,
+              child: SafeArea(
+                top: false,
+                // iOS: no home-bar strip under the footer (owner request).
+                bottom: !Platform.isIOS,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.activity != null)
+                      PhoneActivityStrip(activity: widget.activity!),
+                    widget.miniPlayerBuilder?.call(context) ??
+                        const SizedBox.shrink(),
+                    _footer(context),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          SideNavRail(
+            current: _view,
+            onSelect: _selectView,
+            onSearch: () => _openSearch(context),
+          ),
+        ],
       ),
     );
   }

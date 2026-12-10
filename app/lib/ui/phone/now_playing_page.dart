@@ -24,7 +24,14 @@ import '../now_playing_bar.dart'
         kIconShuffleOffBare,
         kIconShuffleOnBare;
 import 'metro_icon.dart';
-import 'phone_shell.dart' show PhoneView, PhoneViewInfo, phoneShellNavRequest;
+import 'phone_shell.dart'
+    show
+        PhoneView,
+        PhoneViewInfo,
+        phoneShellNavRequest,
+        phoneShellCurrentView,
+        phoneShellSearchRequest;
+import 'side_nav_rail.dart';
 import 'track_context_sheet.dart';
 
 String _fmt(Duration d) {
@@ -235,331 +242,382 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             fontFeatures: [FontFeature.tabularFigures()],
           );
 
-          return AnimatedContainer(
-            key: const Key('np-tint'),
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [_tint ?? _kFallbackTint, _kBaseTint],
-              ),
-            ),
-            child: SafeArea(
-              // iOS: no bottom inset -- the owner wants the controls down
-              // to the edge, not lifted clear of the home-bar strip.
-              bottom: !Platform.isIOS,
-              // Swipe DOWN anywhere = dismiss, same as the top-left chevron.
-              // The content scroll view rejects vertical drags whenever the
-              // content fits the screen (ClampingScrollPhysics'
-              // shouldAcceptUserOffset -- the normal portrait case), so this
-              // detector receives them; in the rare overflow case scrolling
-              // wins and the chevron/Back still dismiss.
-              child: GestureDetector(
-                key: const Key('np-swipe-dismiss'),
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragEnd: (details) {
-                  if ((details.primaryVelocity ?? 0) > 600) {
-                    Navigator.of(context).pop();
-                  }
-                },
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              // Per spec: large art is min(width - 56, 400).
-                              final artSize = math
-                                  .min(constraints.maxWidth - 56, 400.0)
-                                  .toDouble();
-                              // Scroll fallback: centered when everything fits (the
-                              // normal portrait-phone case), scrollable instead of
-                              // RenderFlex-overflowing when it doesn't (landscape /
-                              // tiny windows).
-                              return SingleChildScrollView(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minHeight: constraints.maxHeight,
-                                  ),
-                                  // Gives the Column a bounded height even inside
-                                  // the scroll view, so its Spacers can flex; when
-                                  // content genuinely exceeds the viewport they
-                                  // collapse to zero and it scrolls.
-                                  child: IntrinsicHeight(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 24,
-                                        vertical: 16,
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              AnimatedContainer(
+                key: const Key('np-tint'),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [_tint ?? _kFallbackTint, _kBaseTint],
+                  ),
+                ),
+                child: SafeArea(
+                  // iOS: no bottom inset -- the owner wants the controls down
+                  // to the edge, not lifted clear of the home-bar strip.
+                  bottom: !Platform.isIOS,
+                  // Swipe DOWN anywhere = dismiss, same as the top-left chevron.
+                  // The content scroll view rejects vertical drags whenever the
+                  // content fits the screen (ClampingScrollPhysics'
+                  // shouldAcceptUserOffset -- the normal portrait case), so this
+                  // detector receives them; in the rare overflow case scrolling
+                  // wins and the chevron/Back still dismiss.
+                  child: GestureDetector(
+                    key: const Key('np-swipe-dismiss'),
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) > 600) {
+                        Navigator.of(context).pop();
+                      }
+                    },
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  // Per spec: large art is min(width - 56, 400).
+                                  final artSize = math
+                                      .min(constraints.maxWidth - 56, 400.0)
+                                      .toDouble();
+                                  // Scroll fallback: centered when everything fits (the
+                                  // normal portrait-phone case), scrollable instead of
+                                  // RenderFlex-overflowing when it doesn't (landscape /
+                                  // tiny windows).
+                                  return SingleChildScrollView(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: constraints.maxHeight,
                                       ),
-                                      child: Column(
-                                        // Top-anchored, Apple-Music-style: art high,
-                                        // the control block low, flexible breathing
-                                        // room between (Spacers collapse to zero when
-                                        // the scroll fallback kicks in -- fine).
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          // Room for the close chevron overlaid above.
-                                          const SizedBox(height: 40),
-                                          Center(
-                                            child: Container(
-                                              width: artSize,
-                                              height: artSize,
-                                              decoration: BoxDecoration(
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                          alpha: 0.35,
+                                      // Gives the Column a bounded height even inside
+                                      // the scroll view, so its Spacers can flex; when
+                                      // content genuinely exceeds the viewport they
+                                      // collapse to zero and it scrolls.
+                                      child: IntrinsicHeight(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 24,
+                                            vertical: 16,
+                                          ),
+                                          child: Column(
+                                            // Top-anchored, Apple-Music-style: art high,
+                                            // the control block low, flexible breathing
+                                            // room between (Spacers collapse to zero when
+                                            // the scroll fallback kicks in -- fine).
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              // Room for the close chevron overlaid above.
+                                              const SizedBox(height: 40),
+                                              Center(
+                                                child: Container(
+                                                  width: artSize,
+                                                  height: artSize,
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
                                                         ),
-                                                    blurRadius: 24,
-                                                    offset: const Offset(0, 8),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: 0.35,
+                                                            ),
+                                                        blurRadius: 24,
+                                                        offset: const Offset(
+                                                          0,
+                                                          8,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                    child: AlbumArt(
+                                                      contentId: t.contentId,
+                                                      file: File(
+                                                        p.join(
+                                                          t.rootPath,
+                                                          t.relPath,
+                                                        ),
+                                                      ),
+                                                      size: artSize,
+                                                      resolver: widget
+                                                          .artworkResolver,
+                                                      track: t,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const Spacer(flex: 2),
+                                              const SizedBox(height: 12),
+                                              // Left-aligned metadata block with the two
+                                              // circular actions on its right -- the
+                                              // reference design's title row (its star and
+                                              // dots become our shuffle and more).
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.center,
+                                                children: [
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          t.title,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 21,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: Colors
+                                                                    .white,
+                                                              ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 4,
+                                                        ),
+                                                        Text(
+                                                          t.artist,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 15,
+                                                                color: Colors
+                                                                    .white70,
+                                                              ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
+                                                        Text(
+                                                          _sourceFolder(t),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 12.5,
+                                                                color: Colors
+                                                                    .white54,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  IconButton(
+                                                    key: const Key(
+                                                      'np-shuffle',
+                                                    ),
+                                                    tooltip: 'Shuffle',
+                                                    onPressed: widget
+                                                        .player
+                                                        .toggleShuffle,
+                                                    iconSize: 30,
+                                                    icon: MetroIcon(
+                                                      widget.player.shuffle
+                                                          ? kIconShuffleOnBare
+                                                          : kIconShuffleOffBare,
+                                                      size: 30,
+                                                      color:
+                                                          widget.player.shuffle
+                                                          ? AppColors.accent
+                                                          : Colors.white,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  IconButton(
+                                                    key: const Key('np-more'),
+                                                    tooltip: 'More',
+                                                    onPressed: () =>
+                                                        _openMore(context, t),
+                                                    icon: const Icon(
+                                                      Icons.more_horiz,
+                                                      color: Colors.white,
+                                                      size: 34,
+                                                    ),
                                                   ),
                                                 ],
                                               ),
-                                              child: ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                child: AlbumArt(
-                                                  contentId: t.contentId,
-                                                  file: File(
-                                                    p.join(
-                                                      t.rootPath,
-                                                      t.relPath,
+                                              const SizedBox(height: 20),
+                                              // Fat rounded fill, NO thumb dot (the
+                                              // reference look). Dragging still seeks --
+                                              // the gesture never needed a thumb.
+                                              SliderTheme(
+                                                data: SliderTheme.of(context)
+                                                    .copyWith(
+                                                      activeTrackColor:
+                                                          Colors.white,
+                                                      inactiveTrackColor:
+                                                          Colors.white24,
+                                                      trackHeight: 7,
+                                                      thumbShape:
+                                                          SliderComponentShape
+                                                              .noThumb,
+                                                      overlayShape:
+                                                          SliderComponentShape
+                                                              .noOverlay,
+                                                      trackShape:
+                                                          const RoundedRectSliderTrackShape(),
                                                     ),
+                                                child: Slider(
+                                                  key: const Key('np-seek'),
+                                                  value:
+                                                      total.inMilliseconds == 0
+                                                      ? 0
+                                                      : (pos.inMilliseconds /
+                                                                total
+                                                                    .inMilliseconds)
+                                                            .clamp(0.0, 1.0),
+                                                  onChanged: (v) =>
+                                                      widget.player.seek(
+                                                        Duration(
+                                                          milliseconds:
+                                                              (v *
+                                                                      total
+                                                                          .inMilliseconds)
+                                                                  .round(),
+                                                        ),
+                                                      ),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              // Times directly below the bar: current on
+                                              // the left, total on the right.
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  Text(
+                                                    _fmt(pos),
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: timeStyle,
                                                   ),
-                                                  size: artSize,
-                                                  resolver:
-                                                      widget.artworkResolver,
-                                                  track: t,
-                                                ),
+                                                  Text(
+                                                    _fmt(total),
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: timeStyle,
+                                                  ),
+                                                ],
                                               ),
-                                            ),
-                                          ),
-                                          const Spacer(flex: 2),
-                                          const SizedBox(height: 12),
-                                          // Left-aligned metadata block with the two
-                                          // circular actions on its right -- the
-                                          // reference design's title row (its star and
-                                          // dots become our shuffle and more).
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.center,
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      t.title,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 21,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: Colors.white,
-                                                      ),
+                                              const SizedBox(height: 36),
+                                              // Exactly three transport controls, large,
+                                              // centered -- shuffle and more moved up to
+                                              // the title row.
+                                              Row(
+                                                key: const Key('np-transport'),
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  IconButton(
+                                                    tooltip: 'Previous',
+                                                    iconSize: 44,
+                                                    icon: const MetroIcon(
+                                                      kIconPreviousBare,
+                                                      size: 44,
+                                                      color: Colors.white,
                                                     ),
-                                                    const SizedBox(height: 4),
-                                                    Text(
-                                                      t.artist,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 15,
-                                                        color: Colors.white70,
-                                                      ),
+                                                    onPressed:
+                                                        widget.player.previous,
+                                                  ),
+                                                  const SizedBox(width: 40),
+                                                  IconButton(
+                                                    tooltip:
+                                                        widget.player.playing
+                                                        ? 'Pause'
+                                                        : 'Play',
+                                                    iconSize: 48,
+                                                    icon: MetroIcon(
+                                                      widget.player.playing
+                                                          ? kIconPauseBare
+                                                          : kIconPlayBare,
+                                                      size: 48,
+                                                      color: Colors.white,
                                                     ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      _sourceFolder(t),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 12.5,
-                                                        color: Colors.white54,
-                                                      ),
+                                                    onPressed: widget
+                                                        .player
+                                                        .togglePlayPause,
+                                                  ),
+                                                  const SizedBox(width: 40),
+                                                  IconButton(
+                                                    tooltip: 'Next',
+                                                    iconSize: 44,
+                                                    icon: const MetroIcon(
+                                                      kIconNextBare,
+                                                      size: 44,
+                                                      color: Colors.white,
                                                     ),
-                                                  ],
-                                                ),
+                                                    onPressed:
+                                                        widget.player.next,
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(width: 12),
-                                              IconButton(
-                                                key: const Key('np-shuffle'),
-                                                tooltip: 'Shuffle',
-                                                onPressed:
-                                                    widget.player.toggleShuffle,
-                                                iconSize: 30,
-                                                icon: MetroIcon(
-                                                  widget.player.shuffle
-                                                      ? kIconShuffleOnBare
-                                                      : kIconShuffleOffBare,
-                                                  size: 30,
-                                                  color: widget.player.shuffle
-                                                      ? AppColors.accent
-                                                      : Colors.white,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              IconButton(
-                                                key: const Key('np-more'),
-                                                tooltip: 'More',
-                                                onPressed: () =>
-                                                    _openMore(context, t),
-                                                icon: const Icon(
-                                                  Icons.more_horiz,
-                                                  color: Colors.white,
-                                                  size: 34,
-                                                ),
-                                              ),
+                                              const Spacer(flex: 2),
                                             ],
                                           ),
-                                          const SizedBox(height: 20),
-                                          // Fat rounded fill, NO thumb dot (the
-                                          // reference look). Dragging still seeks --
-                                          // the gesture never needed a thumb.
-                                          SliderTheme(
-                                            data: SliderTheme.of(context).copyWith(
-                                              activeTrackColor: Colors.white,
-                                              inactiveTrackColor:
-                                                  Colors.white24,
-                                              trackHeight: 7,
-                                              thumbShape:
-                                                  SliderComponentShape.noThumb,
-                                              overlayShape: SliderComponentShape
-                                                  .noOverlay,
-                                              trackShape:
-                                                  const RoundedRectSliderTrackShape(),
-                                            ),
-                                            child: Slider(
-                                              key: const Key('np-seek'),
-                                              value: total.inMilliseconds == 0
-                                                  ? 0
-                                                  : (pos.inMilliseconds /
-                                                            total
-                                                                .inMilliseconds)
-                                                        .clamp(0.0, 1.0),
-                                              onChanged: (v) => widget.player.seek(
-                                                Duration(
-                                                  milliseconds:
-                                                      (v * total.inMilliseconds)
-                                                          .round(),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          // Times directly below the bar: current on
-                                          // the left, total on the right.
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                _fmt(pos),
-                                                maxLines: 1,
-                                                softWrap: false,
-                                                style: timeStyle,
-                                              ),
-                                              Text(
-                                                _fmt(total),
-                                                maxLines: 1,
-                                                softWrap: false,
-                                                style: timeStyle,
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 36),
-                                          // Exactly three transport controls, large,
-                                          // centered -- shuffle and more moved up to
-                                          // the title row.
-                                          Row(
-                                            key: const Key('np-transport'),
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              IconButton(
-                                                tooltip: 'Previous',
-                                                iconSize: 44,
-                                                icon: const MetroIcon(
-                                                  kIconPreviousBare,
-                                                  size: 44,
-                                                  color: Colors.white,
-                                                ),
-                                                onPressed:
-                                                    widget.player.previous,
-                                              ),
-                                              const SizedBox(width: 40),
-                                              IconButton(
-                                                tooltip: widget.player.playing
-                                                    ? 'Pause'
-                                                    : 'Play',
-                                                iconSize: 48,
-                                                icon: MetroIcon(
-                                                  widget.player.playing
-                                                      ? kIconPauseBare
-                                                      : kIconPlayBare,
-                                                  size: 48,
-                                                  color: Colors.white,
-                                                ),
-                                                onPressed: widget
-                                                    .player
-                                                    .togglePlayPause,
-                                              ),
-                                              const SizedBox(width: 40),
-                                              IconButton(
-                                                tooltip: 'Next',
-                                                iconSize: 44,
-                                                icon: const MetroIcon(
-                                                  kIconNextBare,
-                                                  size: 44,
-                                                  color: Colors.white,
-                                                ),
-                                                onPressed: widget.player.next,
-                                              ),
-                                            ],
-                                          ),
-                                          const Spacer(flex: 2),
-                                        ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          Positioned(
-                            top: 4,
-                            left: 4,
-                            child: IconButton(
-                              key: const Key('np-close'),
-                              tooltip: 'Close',
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down,
-                                color: Colors.white70,
-                                size: 28,
+                                  );
+                                },
                               ),
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
+                              Positioned(
+                                top: 4,
+                                left: 4,
+                                child: IconButton(
+                                  key: const Key('np-close'),
+                                  tooltip: 'Close',
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_down,
+                                    color: Colors.white70,
+                                    size: 28,
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                        // On the Duo the shortcuts live in the side rail instead.
+                        if (sideRailWidth(context) == null) _navBar(context),
+                      ],
                     ),
-                    _navBar(context),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              SideNavRail(
+                current: phoneShellCurrentView.value,
+                onSelect: (v) {
+                  Navigator.of(context).pop();
+                  phoneShellNavRequest.value = v;
+                },
+                onSearch: () {
+                  Navigator.of(context).pop();
+                  phoneShellSearchRequest.value++;
+                },
+              ),
+            ],
           );
         },
       ),
