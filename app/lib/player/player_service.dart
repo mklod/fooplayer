@@ -71,10 +71,11 @@ class PlayerService extends ChangeNotifier {
     final player = Player(
       configuration: PlayerConfiguration(
         logLevel: MPVLogLevel.warn,
-        // mpv's demuxer cache: default 32 MB ahead + 32 MB behind, held in
-        // RAM on iOS (its on-disk cache can't be created there). Local files
-        // need almost none, and the iOS app was being killed for memory.
-        bufferSize: Platform.isIOS ? 4 * 1024 * 1024 : 32 * 1024 * 1024,
+        // mpv's demuxer cache, held in RAM on iOS (its on-disk cache can't be
+        // created there). Large on iOS so a whole track is read ahead: if the
+        // file becomes unreadable while the phone is locked (Data Protection),
+        // playback still runs from the buffer.
+        bufferSize: Platform.isIOS ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
       ),
     );
     player.stream.position.listen(handlePositionChange);
