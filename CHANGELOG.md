@@ -41,6 +41,26 @@
 >   equal to the release-group's `first-release-date` (that is what "original"
 >   means). Then stop scoring album against the existing tag.
 
+## Build 2026-12-14--1040 (iOS, branch ios-app, ca8aea0)
+**Changes**
+- Fixed playback stopping about a minute after locking. iOS killed the app for CPU use (88% over 55 s, from the `cpu_resource_fatal` report). The cause was the library scan SHA-256 hashing every file on every launch. The phone's copies have new mtimes, so every file missed `.hash_cache.json`, and the 120 s rescan timeout killed the scan before the cache was ever saved. iOS scans now trust size-matching cache entries and the manifest's ID for a path, throttle hashing to about 50%, and save the cache every 50 hashes. This also fixes the heat.
+- iOS playback now goes through just_audio (AVPlayer); media_kit is still used on Android and Windows. Build 1322.
+- "View in folder" now opens the track's folder in the Files app, and a new "Open in…" menu item sends the file to VLC and similar apps. Build 1317.
+- Diagnostics: the log now records per-thread CPU every 10 s, MetricKit crash and CPU reports, file-protection scan results, and lock/unlock events. Build 1000.
+- Debug autoplay hook, triggered by a `Documents/autoplay` file, for simulator background tests.
+
+> [!warning] Testing Checklist
+> - [ ] Play a long track, lock the phone, and it keeps playing past 2 min
+>   - Notes:
+> - [ ] Phone stays cool during playback
+>   - Notes:
+> - [ ] Log `cpu` lines in the background stay well under 80%
+>   - Notes:
+> - [ ] "View in folder" opens the right folder in Files
+>   - Notes:
+> - [ ] "Open in…" offers VLC
+>   - Notes:
+
 ## Build 2026-10-07--1830 (phone)
 
 APK: https://dist.flana.app/fooplayer/index.html (tap-install)

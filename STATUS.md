@@ -2,6 +2,12 @@
 
 *Current-state snapshot. History: [CHANGELOG.md](CHANGELOG.md) · Forward plan: [WORKPLAN.md](WORKPLAN.md). Last update: 2026-09-18.*
 
+## Session 2026-12-10 → 12-14 (iOS port, branch ios-app)
+- Root cause of iOS background playback stopping, and of the heat: a `cpu_resource_fatal` kill caused by the library scan re-hashing the whole copied library on every launch. Fixed in ca8aea0 (build 2026-12-14--1040), pending confirmation on the Duo.
+- iOS playback now goes through just_audio (AudioEngine abstraction, `app/lib/player/audio_engine.dart`). The mpv iOS audio output manages the audio session itself, and media-kit PR #1419 is unreleased.
+- OTA: the M4 builds; the duo-browser session publishes to calibre-pc (`https://calibre-pc.tail256c6b.ts.net/fooplayer/`). Log upload is blocked until the M4 joins the tailnet or the calibre-pc serve config is changed (user's call).
+- Next: confirm on the Duo, then remove the debug diagnostics if they're noisy. The blurry transport icons and the side-rail check are still open.
+
 ## Next session starts here
 
 **Build 2026-09-18--1439 (1.0.0+28) -- a synced track could stay invisible
