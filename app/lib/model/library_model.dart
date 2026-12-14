@@ -1,4 +1,4 @@
-// Last modified: 2026-12-10--0844
+// Last modified: 2026-12-14--1038
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -2190,7 +2190,13 @@ void _scanRootIsolateEntry((String, SendPort) args) async {
   final (rootPath, resultPort) = args;
   List<core.ScannedTrack> result;
   try {
-    result = await core.scanLibrary(Directory(rootPath));
+    // iOS: the library is a copy of the NAS (new mtimes on every file) and
+    // a backgrounded app is killed above ~80% CPU -- see scanLibrary's doc.
+    result = await core.scanLibrary(
+      Directory(rootPath),
+      trustCopies: Platform.isIOS,
+      throttle: Platform.isIOS,
+    );
   } catch (e, s) {
     Isolate.exit(resultPort, [e, s]);
   }

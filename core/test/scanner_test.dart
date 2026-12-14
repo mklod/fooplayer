@@ -78,4 +78,78 @@ void main() {
     final cache = jsonDecode(cacheContent) as Map<String, dynamic>;
     expect(cache.containsKey('albums/A/one.mp3'), isTrue);
   });
+
+  group('trustCopies (phone mirror: every mtime changed by the copy)', () {
+    void touchAll() {
+      final later = DateTime.now().add(const Duration(days: 3));
+      for (final f in ['albums/A/one.mp3', 'two.flac']) {
+        File('${root.path}/$f').setLastModifiedSync(later);
+      }
+    }
+
+    test('size-matching cache entry is reused despite a new mtime', () async {
+      await scanLibrary(root);
+      final cacheFile = File('${root.path}/.hash_cache.json');
+      final cache = jsonDecode(cacheFile.readAsStringSync()) as Map<String, dynamic>;
+      (cache['albums/A/one.mp3'] as Map<String, dynamic>)['id'] = 'from-nas';
+      cacheFile.writeAsStringSync(jsonEncode(cache));
+      touchAll();
+
+      final trusted = await scanLibrary(root, trustCopies: true);
+      expect(trusted.firstWhere((t) => t.relPath == 'albums/A/one.mp3').contentId, 'from-nas');
+    });
+
+    test('without trustCopies a new mtime still re-hashes', () async {
+      await scanLibrary(root);
+      final cacheFile = File('${root.path}/.hash_cache.json');
+      final cache = jsonDecode(cacheFile.readAsStringSync()) as Map<String, dynamic>;
+      (cache['albums/A/one.mp3'] as Map<String, dynamic>)['id'] = 'from-nas';
+      cacheFile.writeAsStringSync(jsonEncode(cache));
+      touchAll();
+
+      final tracks = await scanLibrary(root);
+      expect(tracks.firstWhere((t) => t.relPath == 'albums/A/one.mp3').contentId, hasLength(64));
+    });
+
+    test('size mismatch is re-hashed even when trusting copies', () async {
+      await scanLibrary(root);
+      final cacheFile = File('${root.path}/.hash_cache.json');
+      final cache = jsonDecode(cacheFile.readAsStringSync()) as Map<String, dynamic>;
+      (cache['albums/A/one.mp3'] as Map<String, dynamic>)['id'] = 'from-nas';
+      cacheFile.writeAsStringSync(jsonEncode(cache));
+      File('${root.path}/albums/A/one.mp3').writeAsBytesSync(List.filled(150, 9));
+
+      final tracks = await scanLibrary(root, trustCopies: true);
+      expect(tracks.firstWhere((t) => t.relPath == 'albums/A/one.mp3').contentId, hasLength(64));
+    });
+
+    test('no cache: takes the manifest ID for an unambiguous path', () async {
+      File('${root.path}/.library.json').writeAsStringSync(jsonEncode({
+        'schema': 1,
+        'tracks': {
+          'id-one': {'date_added': '2026-01-01T00:00:00Z', 'paths': ['albums/A/one.mp3']},
+          'id-x': {'date_added': '2026-01-01T00:00:00Z', 'paths': ['two.flac']},
+          'id-y': {'date_added': '2026-01-01T00:00:00Z', 'paths': ['two.flac']},
+        },
+        'playlists': [],
+      }));
+      final tracks = await scanLibrary(root, trustCopies: true);
+      expect(tracks.firstWhere((t) => t.relPath == 'albums/A/one.mp3').contentId, 'id-one');
+      // two.flac is listed under two IDs: ambiguous, so it is hashed.
+      expect(tracks.firstWhere((t) => t.relPath == 'two.flac').contentId, hasLength(64));
+    });
+
+    test('progress is saved during the scan, not only at the end', () async {
+      for (var i = 0; i < 5; i++) {
+        File('${root.path}/x$i.mp3').writeAsBytesSync(List.filled(50 + i, i));
+      }
+      final cacheFile = File('${root.path}/.hash_cache.json');
+      var sawMidScanSave = false;
+      await scanLibrary(root, saveEvery: 2, onProgress: (done, total) {
+        if (done < total && cacheFile.existsSync()) sawMidScanSave = true;
+      });
+      expect(sawMidScanSave, isTrue);
+      expect(File('${cacheFile.path}.tmp').existsSync(), isFalse);
+    });
+  });
 }
